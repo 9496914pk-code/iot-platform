@@ -1,0 +1,430 @@
+{% extends 'base.html' %}
+{% block title %}设备管理 - 物联网设备管理平台{% endblock %}
+{% block topbar_title %}设备管理{% endblock %}
+{% block extra_css %}
+<style>
+.card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
+.card h3 { margin: 0 0 16px 0; color: #333; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.toolbar input, .toolbar select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; }
+.toolbar button { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; transition: all 0.2s; }
+.toolbar .btn-add { background: #4CAF50; color: #fff; }
+.toolbar .btn-add:hover { background: #388E3C; }
+.error-msg { color: #d32f2f; font-size: 13px; margin-left: 8px; }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.device-card { background: #f9f9f9; border-radius: 8px; padding: 16px; border-left: 4px solid #1976D2; transition: all 0.2s; cursor: pointer; }
+.device-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+.device-card.selected { background: #e3f2fd; border-left-color: #1976D2; }
+.device-card.temp { border-left-color: #ff9800; }
+.device-card.humi { border-left-color: #4CAF50; }
+.device-card.light { border-left-color: #9C27B0; }
+.device-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.device-name { font-weight: bold; font-size: 16px; color: #333; }
+.device-status { padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+.device-status.online { background: #e8f5e9; color: #4CAF50; }
+.device-status.offline { background: #ffebee; color: #f44336; }
+.device-info { display: flex; justify-content: space-between; color: #666; font-size: 14px; }
+.device-value { font-size: 24px; font-weight: bold; color: #1976D2; }
+.device-actions { margin-top: 12px; display: flex; gap: 8px; }
+.device-actions button { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.btn-control { background: #FF9800; color: #fff; }
+.btn-control:hover { background: #F57C00; }
+.btn-edit { background: #2196F3; color: #fff; }
+.btn-delete { background: #f44336; color: #fff; }
+.empty-state { text-align: center; padding: 40px; color: #999; }
+.empty-state .icon { font-size: 48px; display: block; margin-bottom: 12px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.detail-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.detail-card h4 { margin: 0 0 12px 0; color: #333; }
+.history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.history-header h4 { margin: 0; }
+.history-btns button { padding: 6px 12px; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; margin-left: 8px; }
+.history-btns button.active { background: #1976D2; color: #fff; border-color: #1976D2; }
+#historyChart { width: 100%; height: 250px; }
+.history-table { max-height: 200px; overflow-y: auto; margin-top: 16px; }
+.history-table table { width: 100%; border-collapse: collapse; }
+.history-table th, .history-table td { padding: 8px; text-align: left; border-bottom: 1px solid #eee; font-size: 13px; }
+.history-table th { background: #f5f5f5; }
+.modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.5); }
+.modal.show { display: flex; align-items: center; justify-content: center; }
+.modal-content { background: #fff; padding: 24px; border-radius: 8px; width: 400px; max-width: 90%; }
+.modal-content h3 { margin: 0 0 16px 0; }
+.modal-content .form-group { margin-bottom: 16px; }
+.modal-content label { display: block; margin-bottom: 4px; color: #555; }
+.modal-content input { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+.modal-content .status-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal-content .status-btns button { padding: 8px 16px; border: 2px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 13px; background: #fff; }
+.modal-content .status-btns button.active { color: #fff; }
+.modal-content .status-btns button[data-status="work"].active { background: #4CAF50; border-color: #4CAF50; }
+.modal-content .status-btns button[data-status="stop"].active { background: #f44336; border-color: #f44336; }
+.modal-content .status-btns button[data-status="on"].active { background: #4CAF50; border-color: #4CAF50; }
+.modal-content .status-btns button[data-status="off"].active { background: #9e9e9e; border-color: #9e9e9e; }
+.modal-content .actions { margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; }
+.modal-content .actions button { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; }
+.modal-content .actions .btn-save { background: #2196F3; color: #fff; }
+.modal-content .actions .btn-cancel { background: #9e9e9e; color: #fff; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="card">
+    <h3>设备列表</h3>
+    <div class="toolbar">
+        <input type="text" id="newDeviceName" placeholder="输入设备名称">
+        <select id="newDeviceType">
+            <option value="temp">温度传感器</option>
+            <option value="humi">湿度传感器</option>
+            <option value="light">照明灯</option>
+        </select>
+        <button class="btn-add" onclick="addDevice()">添加设备</button>
+        <span class="error-msg" id="addError"></span>
+    </div>
+    <div class="device-grid" id="deviceGrid">
+        <div class="empty-state"><span class="icon">📱</span>暂无设备，请添加设备</div>
+    </div>
+</div>
+
+<div class="detail-grid">
+    <div class="detail-card">
+        <h4>选中设备信息</h4>
+        <div id="selectedInfo">
+            <p style="color: #999;">点击设备卡片查看详情</p>
+        </div>
+    </div>
+    <div class="detail-card">
+        <div class="history-header">
+            <h4>历史数据</h4>
+            <div class="history-btns">
+                <button onclick="loadHistory('1h')" class="active" id="btn1h">最近1小时</button>
+                <button onclick="loadHistory('24h')" id="btn24h">最近24小时</button>
+            </div>
+        </div>
+        <div id="historyChart"></div>
+        <div class="history-table" id="historyTableContainer" style="display:none;">
+            <table>
+                <thead><tr><th>时间</th><th>数值</th></tr></thead>
+                <tbody id="historyTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 20px;">
+    <h3>告警信息</h3>
+    <div id="alertList"></div>
+</div>
+
+<div id="editModal" class="modal">
+    <div class="modal-content">
+        <h3>编辑设备</h3>
+        <div class="form-group">
+            <label>设备名称</label>
+            <input type="text" id="editName" placeholder="输入名称">
+            <span class="error-msg" id="editError"></span>
+        </div>
+        <div class="form-group">
+            <label>位置</label>
+            <input type="text" id="editLocation" placeholder="输入位置">
+        </div>
+        <div class="form-group">
+            <label>工作状态</label>
+            <div class="status-btns" id="editStatusBtns"></div>
+        </div>
+        <div class="form-group">
+            <label>告警设置</label>
+            <div style="display:flex;gap:10px;align-items:center;">
+                <input type="checkbox" id="editAlertEnabled" style="width:auto;">
+                <span>启用告警</span>
+            </div>
+        </div>
+        <div class="form-group" id="thresholdGroup">
+            <label>阈值设置（超出范围触发告警）</label>
+            <div style="display:flex;gap:10px;">
+                <input type="number" id="editThresholdMin" placeholder="最小值" style="flex:1;">
+                <span style="align-self:center;">~</span>
+                <input type="number" id="editThresholdMax" placeholder="最大值" style="flex:1;">
+            </div>
+        </div>
+        <div class="actions">
+            <button class="btn-cancel" onclick="closeEditModal()">取消</button>
+            <button class="btn-save" onclick="saveEdit()">保存</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+axios.defaults.headers.common['X-CSRFToken'] = document.querySelector('meta[name="csrf-token"]').content;
+
+let ws = null;
+let wsConnected = false;
+
+function initWebSocket() {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = protocol + '//' + window.location.host + '/ws/devices/';
+    
+    ws = new WebSocket(wsUrl);
+    
+    ws.onopen = function() {
+        console.log('WebSocket connected');
+        wsConnected = true;
+        document.getElementById('wsStatus')?.classList.add('connected');
+    };
+    
+    ws.onmessage = function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'device_update') {
+                cachedDevices = data.devices || [];
+                renderDeviceGrid(cachedDevices);
+            }
+        } catch(e) {
+            console.error('WebSocket message error:', e);
+        }
+    };
+    
+    ws.onclose = function() {
+        console.log('WebSocket disconnected');
+        wsConnected = false;
+        document.getElementById('wsStatus')?.classList.remove('connected');
+        setTimeout(initWebSocket, 3000);
+    };
+    
+    ws.onerror = function(error) {
+        console.error('WebSocket error:', error);
+    };
+}
+axios.defaults.headers.common['Content-Type'] = 'application/json';
+
+let currentDeviceId = null;
+let currentDeviceType = null;
+let currentDeviceName = null;
+let editingDeviceId = null;
+let cachedDevices = [];
+
+const TYPE_NAMES = { temp: '温度传感器', humi: '湿度传感器', light: '照明灯' };
+const TYPE_ICONS = { temp: '🌡️', humi: '💧', light: '💡' };
+
+function refreshStatus() {
+    if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
+        return;
+    }
+    axios.get('{% url "update_status" %}').then(res => {
+        cachedDevices = res.data.devices || [];
+        renderDeviceGrid(cachedDevices);
+    }).catch(err => console.error(err));
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    initWebSocket();
+    refreshStatus();
+});
+
+function renderDeviceGrid(devices) {
+    const grid = document.getElementById('deviceGrid');
+    if (!devices.length) {
+        grid.innerHTML = '<div class="empty-state"><span class="icon">📱</span>暂无设备，请添加设备</div>';
+        return;
+    }
+    grid.innerHTML = devices.map(item => {
+        const isOnline = item.status === 'work' || item.status === 'on';
+        const statusText = item.status === 'work' ? '工作中' : item.status === 'stop' ? '已停止' : item.status === 'on' ? '开启' : '关闭';
+        const valueText = item.device_type === 'temp' ? item.value + '℃' : item.device_type === 'humi' ? item.value + '%' : (item.value == 1 ? '开' : '关');
+        const isControllable = item.device_type === 'light' || item.device_type === 'switch';
+        const controlBtn = isControllable ? 
+            '<button class="btn-control" onclick="event.stopPropagation(); toggleDevice(' + item.id + ', \'' + item.status + '\')">' + 
+            (item.status === 'on' ? '关闭' : '开启') + '</button>' : '';
+        
+        return '<div class="device-card ' + item.device_type + (item.id === currentDeviceId ? ' selected' : '') + '" onclick="selectDevice(' + item.id + ', \'' + item.device_type + '\', \'' + item.name + '\', this)">' +
+            '<div class="device-header">' +
+            '<span class="device-name">' + TYPE_ICONS[item.device_type] + ' ' + item.name + '</span>' +
+            '<span class="device-status ' + (isOnline ? 'online' : 'offline') + '">' + statusText + '</span>' +
+            '</div>' +
+            '<div class="device-info">' +
+            '<span>' + TYPE_NAMES[item.device_type] + '</span>' +
+            '<span>' + (item.location || '未设置位置') + '</span>' +
+            '</div>' +
+            '<div class="device-value">' + valueText + '</div>' +
+            (item.threshold_max || item.threshold_min ? 
+            '<div style="font-size:12px;color:#999;margin-top:4px;">阈值: ' + (item.threshold_min||'-') + ' ~ ' + (item.threshold_max||'-') + '</div>' : '') +
+            '<div class="device-actions">' +
+            controlBtn +
+            '<button class="btn-edit" onclick="event.stopPropagation(); openEditModal(' + item.id + ', \'' + item.name + '\', \'' + item.status + '\', \'' + (item.location || '') + '\', ' + (item.threshold_min||'null') + ', ' + (item.threshold_max||'null') + ', ' + item.alert_enabled + ')">编辑</button>' +
+            '<button class="btn-delete" onclick="event.stopPropagation(); deleteDevice(' + item.id + ')">删除</button>' +
+            '</div>' +
+            '</div>';
+    }).join('');
+}
+
+function selectDevice(id, type, name, el) {
+    currentDeviceId = id;
+    currentDeviceType = type;
+    currentDeviceName = name;
+    document.querySelectorAll('.device-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    
+    const device = cachedDevices.find(d => d.id === id);
+    const isOnline = device && (device.status === 'work' || device.status === 'on');
+    const valueText = type === 'temp' ? device.value + '℃' : type === 'humi' ? device.value + '%' : (device.value == 1 ? '开' : '关');
+    
+    document.getElementById('selectedInfo').innerHTML = 
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+        '<div><label style="color:#999;font-size:12px;">设备ID</label><div>' + id + '</div></div>' +
+        '<div><label style="color:#999;font-size:12px;">设备名称</label><div>' + name + '</div></div>' +
+        '<div><label style="color:#999;font-size:12px;">设备类型</label><div>' + TYPE_NAMES[type] + '</div></div>' +
+        '<div><label style="color:#999;font-size:12px;">当前状态</label><div style="color:' + (isOnline ? '#4CAF50' : '#f44336') + ';">' + (isOnline ? '工作中' : '已停止') + '</div></div>' +
+        '<div><label style="color:#999;font-size:12px;">当前值</label><div style="font-size:24px;font-weight:bold;color:#1976D2;">' + valueText + '</div></div>' +
+        '<div><label style="color:#999;font-size:12px;">位置</label><div>' + (device.location || '-') + '</div></div>' +
+        '</div>';
+    
+    loadHistory('1h');
+    loadAlerts();
+}
+
+function addDevice() {
+    const name = document.getElementById('newDeviceName').value.trim();
+    const deviceType = document.getElementById('newDeviceType').value;
+    const errEl = document.getElementById('addError');
+    errEl.textContent = '';
+    if (!name) { errEl.textContent = '请输入设备名称'; return; }
+    axios.post('{% url "add_device" %}', JSON.stringify({ device_type: deviceType, name }))
+        .then(res => { 
+            if (res.data.ok) { 
+                errEl.textContent = '添加成功'; 
+                errEl.style.color = 'green';
+                document.getElementById('newDeviceName').value = ''; 
+                setTimeout(() => errEl.textContent = '', 2000);
+                refreshStatus(); 
+            } else { 
+                errEl.textContent = res.data.msg || '添加失败'; 
+            } 
+        })
+        .catch(err => { errEl.textContent = err.response?.data?.msg || '添加失败'; });
+}
+
+function toggleDevice(id, currentStatus) {
+    const newStatus = currentStatus === 'on' ? 'off' : 'on';
+    axios.post('/api/device/control/', {
+        device_id: id,
+        command: newStatus
+    })
+    .then(res => {
+        if (res.data.ok) {
+            refreshStatus();
+        } else {
+            alert(res.data.msg || '控制失败');
+        }
+    })
+    .catch(err => alert(err.response?.data?.msg || '控制失败'));
+}
+
+function deleteDevice(id) {
+    if (!confirm('确定要删除该设备吗？')) return;
+    axios.post('{% url "delete_device" %}', JSON.stringify({ id }))
+        .then(res => {
+            if (res.data.ok) {
+                refreshStatus();
+                if (currentDeviceId === id) {
+                    currentDeviceId = null;
+                    currentDeviceType = null;
+                    document.getElementById('selectedInfo').innerHTML = '<p style="color: #999;">点击设备卡片查看详情</p>';
+                }
+            }
+        })
+        .catch(err => alert(err.response?.data?.msg || '删除失败'));
+}
+
+function openEditModal(id, name, status, location, thresholdMin, thresholdMax, alertEnabled) {
+    editingDeviceId = id;
+    document.getElementById('editName').value = name;
+    document.getElementById('editLocation').value = location || '';
+    document.getElementById('editThresholdMin').value = thresholdMin !== null ? thresholdMin : '';
+    document.getElementById('editThresholdMax').value = thresholdMax !== null ? thresholdMax : '';
+    document.getElementById('editAlertEnabled').checked = alertEnabled !== false;
+    document.getElementById('editError').textContent = '';
+    const btns = document.getElementById('editStatusBtns');
+    btns.innerHTML = '<button type="button" data-status="work" class="' + (status === 'work' ? 'active' : '') + '">工作中</button>' +
+        '<button type="button" data-status="stop" class="' + (status === 'stop' ? 'active' : '') + '">已停止</button>' +
+        '<button type="button" data-status="on" class="' + (status === 'on' ? 'active' : '') + '">开启</button>' +
+        '<button type="button" data-status="off" class="' + (status === 'off' ? 'active' : '') + '">关闭</button>';
+    btns.querySelectorAll('button').forEach(b => {
+        b.onclick = () => {
+            btns.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+        };
+    });
+    document.getElementById('editModal').classList.add('show');
+}
+
+function closeEditModal() { document.getElementById('editModal').classList.remove('show'); }
+
+function saveEdit() {
+    const name = document.getElementById('editName').value.trim();
+    const location = document.getElementById('editLocation').value.trim();
+    const thresholdMin = document.getElementById('editThresholdMin').value;
+    const thresholdMax = document.getElementById('editThresholdMax').value;
+    const alertEnabled = document.getElementById('editAlertEnabled').checked;
+    const errEl = document.getElementById('editError');
+    errEl.textContent = '';
+    const btns = document.getElementById('editStatusBtns');
+    const activeBtn = btns.querySelector('button.active');
+    const status = activeBtn ? activeBtn.dataset.status : 'work';
+    axios.post('{% url "update_device" %}', JSON.stringify({ 
+        id: editingDeviceId, 
+        name: name || undefined, 
+        status, 
+        location: location || undefined,
+        threshold_min: thresholdMin ? parseFloat(thresholdMin) : null,
+        threshold_max: thresholdMax ? parseFloat(thresholdMax) : null,
+        alert_enabled: alertEnabled
+    }))
+        .then(res => { if (res.data.ok) { closeEditModal(); refreshStatus(); } else { errEl.textContent = res.data.msg || '保存失败'; } })
+        .catch(err => { errEl.textContent = err.response?.data?.msg || '保存失败'; });
+}
+
+function loadHistory(range) {
+    if (!currentDeviceId || !currentDeviceType) return;
+    document.getElementById('btn1h').classList.toggle('active', range === '1h');
+    document.getElementById('btn24h').classList.toggle('active', range === '24h');
+    document.getElementById('historyTableContainer').style.display = 'block';
+    
+    axios.get('/api/device/' + currentDeviceId + '/history/?range=' + range)
+        .then(res => {
+            const arr = res.data.data || [];
+            const times = arr.map(d => d.timestamp.replace('T', ' ').substring(0, 19));
+            const values = arr.map(d => d.value);
+            const yName = currentDeviceType === 'temp' ? '温度(℃)' : currentDeviceType === 'humi' ? '湿度(%)' : '状态';
+            echarts.init(document.getElementById('historyChart')).setOption({
+                title: { text: currentDeviceName + ' - 历史数据', left: 'center', textStyle: { fontSize: 14 } },
+                tooltip: { trigger: 'axis' },
+                xAxis: { type: 'category', data: times },
+                yAxis: { type: 'value', name: yName },
+                series: [{ data: values, type: 'line', smooth: currentDeviceType !== 'light', step: currentDeviceType === 'light' ? 'end' : false }]
+            });
+            document.getElementById('historyTableBody').innerHTML = arr.slice(-20).reverse().map(d => '<tr><td>' + d.timestamp.replace('T', ' ').substring(0, 19) + '</td><td>' + d.value + '</td></tr>').join('');
+        })
+        .catch(err => console.error(err));
+}
+
+function loadAlerts() {
+    let url = '{% url "alerts" %}';
+    if (currentDeviceType) url += '?device_type=' + currentDeviceType;
+    axios.get(url).then(res => {
+        const arr = res.data.data || [];
+        const typeNames = { temp: '温度', humi: '湿度', light: '灯光' };
+        if (arr.length) {
+            document.getElementById('alertList').innerHTML = arr.slice(0, 5).map(a => 
+                '<div style="padding:10px;margin-bottom:8px;background:#fff5f5;border-left:3px solid #f44336;border-radius:4px;">' +
+                '<div style="display:flex;justify-content:space-between;"><span>' + (typeNames[a.device_type] || a.device_type) + ' · ' + a.device_name + '</span><span style="color:#f44336;font-weight:bold;">' + a.value + '</span></div>' +
+                '<div style="color:#666;font-size:12px;margin-top:4px;">' + a.message + '</div>' +
+                '</div>'
+            ).join('') + (arr.length > 5 ? '<div style="color:#999;text-align:center;padding:8px;">还有 ' + (arr.length - 5) + ' 条告警</div>' : '');
+        } else {
+            document.getElementById('alertList').innerHTML = '<div style="text-align:center;padding:20px;color:#999;">暂无告警</div>';
+        }
+    }).catch(err => console.error(err));
+}
+
+refreshStatus();
+setInterval(refreshStatus, 5000);
+</script>
+{% endblock %}

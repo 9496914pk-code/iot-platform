@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}设备类型 - 物联网设备管理平台{% endblock %}
+{% block topbar_title %}设备类型{% endblock %}
+{% block extra_css %}
+<style>
+.type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.type-card { background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform 0.2s, box-shadow 0.2s; }
+.type-card:hover { transform: translateY(-4px); box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+.type-card .icon { font-size: 48px; text-align: center; margin-bottom: 16px; }
+.type-card h3 { margin: 0 0 12px 0; color: #333; }
+.type-card .desc { color: #666; margin-bottom: 16px; line-height: 1.6; }
+.type-card .features { background: #f9f9f9; border-radius: 6px; padding: 12px; }
+.type-card .features h4 { margin: 0 0 8px 0; font-size: 14px; color: #333; }
+.type-card .features ul { margin: 0; padding-left: 20px; color: #666; font-size: 13px; }
+.type-card .features li { margin-bottom: 4px; }
+.type-card.temp { border-top: 4px solid #ff9800; }
+.type-card.temp .icon { color: #ff9800; }
+.type-card.humi { border-top: 4px solid #4CAF50; }
+.type-card.humi .icon { color: #4CAF50; }
+.type-card.light { border-top: 4px solid #9C27B0; }
+.type-card.light .icon { color: #9C27B0; }
+.action-bar { margin-top: 20px; text-align: center; }
+.action-bar a { display: inline-block; padding: 12px 32px; background: #1976D2; color: #fff; text-decoration: none; border-radius: 6px; transition: background 0.2s; }
+.action-bar a:hover { background: #1565C0; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="type-grid">
+    <div class="type-card temp">
+        <div class="icon">🌡️</div>
+        <h3>温度传感器</h3>
+        <p class="desc">用于监测环境温度，广泛应用于工业生产、仓储物流、温室大棚等场景。</p>
+        <div class="features">
+            <h4>技术参数</h4>
+            <ul>
+                <li>测量范围：-40℃ ~ 80℃</li>
+                <li>精度：±0.5℃</li>
+                <li>工作电压：3.3V-5V</li>
+                <li>输出信号：数字信号/模拟信号</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="type-card humi">
+        <div class="icon">💧</div>
+        <h3>湿度传感器</h3>
+        <p class="desc">用于监测环境湿度，适用于机房、博物馆、药品存储等对湿度有要求的场所。</p>
+        <div class="features">
+            <h4>技术参数</h4>
+            <ul>
+                <li>测量范围：0% ~ 100%RH</li>
+                <li>精度：±2%RH</li>
+                <li>响应时间：< 5s</li>
+                <li>输出信号：数字信号/模拟信号</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="type-card light">
+        <div class="icon">💡</div>
+        <h3>照明灯</h3>
+        <p class="desc">智能照明设备，支持远程开关控制，可实现定时开关、亮度调节等功能。</p>
+        <div class="features">
+            <h4>功能特点</h4>
+            <ul>
+                <li>远程开关控制</li>
+                <li>支持定时任务</li>
+                <li>功耗监测</li>
+                <li>状态实时反馈</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="action-bar">
+    <a href="{% url 'devices' %}">前往设备管理 →</a>
+</div>
+{% endblock %}

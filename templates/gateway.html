@@ -1,0 +1,236 @@
+{% extends 'base.html' %}
+{% block title %}设备接入 - 物联网管理平台{% endblock %}
+{% block topbar_title %}设备接入{% endblock %}
+{% block extra_css %}
+<style>
+.card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
+.card h3 { margin: 0 0 16px 0; color: #333; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.protocol-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.protocol-card { background: #f9f9f9; border-radius: 8px; padding: 20px; }
+.protocol-card h4 { margin: 0 0 12px 0; color: #1976D2; display: flex; align-items: center; gap: 8px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; margin-bottom: 6px; color: #666; font-size: 14px; }
+.form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+.btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+.btn-primary { background: #1976D2; color: #fff; }
+.btn-success { background: #4CAF50; color: #fff; }
+.btn-danger { background: #f44336; color: #fff; }
+.btn:disabled { background: #ccc; cursor: not-allowed; }
+.status-badge { display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; }
+.status-badge.running { background: #e8f5e9; color: #4CAF50; }
+.status-badge.stopped { background: #ffebee; color: #f44336; }
+.info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+.info-row:last-child { border-bottom: none; }
+.info-label { color: #666; }
+.info-value { color: #333; font-weight: 500; }
+.connection-list { max-height: 200px; overflow-y: auto; }
+.connection-item { padding: 10px; background: #f5f5f5; border-radius: 4px; margin-bottom: 8px; }
+.plugin-list { display: grid; gap: 12px; }
+.plugin-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #f9f9f9; border-radius: 6px; }
+.plugin-info h4 { margin: 0 0 4px 0; font-size: 14px; }
+.plugin-info p { margin: 0; color: #666; font-size: 12px; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="protocol-grid">
+    <div class="card protocol-card">
+        <h4>📡 MQTT 协议</h4>
+        <div class="form-group">
+            <label>主机地址</label>
+            <input type="text" id="mqttHost" placeholder="broker.example.com" value="mqtt.eclipseprojects.io">
+        </div>
+        <div class="form-group">
+            <label>端口</label>
+            <input type="number" id="mqttPort" placeholder="1883" value="1883">
+        </div>
+        <div class="form-group">
+            <label>用户名（可选）</label>
+            <input type="text" id="mqttUsername" placeholder="用户名">
+        </div>
+        <div class="form-group">
+            <label>密码（可选）</label>
+            <input type="password" id="mqttPassword" placeholder="密码">
+        </div>
+        <button class="btn btn-primary" onclick="connectMqtt()">连接</button>
+        <button class="btn btn-danger" onclick="disconnectMqtt()">断开</button>
+        <div id="mqttStatus" style="margin-top: 12px;">
+            <span class="status-badge stopped">未连接</span>
+        </div>
+    </div>
+
+    <div class="card protocol-card">
+        <h4>🔌 TCP 协议</h4>
+        <div class="form-group">
+            <label>监听地址</label>
+            <input type="text" id="tcpHost" placeholder="0.0.0.0" value="0.0.0.0">
+        </div>
+        <div class="form-group">
+            <label>监听端口</label>
+            <input type="number" id="tcpPort" placeholder="8888" value="8888">
+        </div>
+        <button class="btn btn-success" onclick="startTcp()">启动服务</button>
+        <button class="btn btn-danger" onclick="stopTcp()">停止服务</button>
+        <div id="tcpStatus" style="margin-top: 12px;">
+            <span class="status-badge stopped">未启动</span>
+        </div>
+        <div style="margin-top: 16px;">
+            <h5>已连接设备</h5>
+            <div class="connection-list" id="tcpConnections">暂无连接</div>
+        </div>
+    </div>
+
+    <div class="card protocol-card">
+        <h4>🔧 插件系统</h4>
+        <div class="form-group">
+            <label>插件名称</label>
+            <input type="text" id="pluginName" placeholder="输入插件模块名" value="temp_alert">
+        </div>
+        <button class="btn btn-primary" onclick="loadPlugin()">加载插件</button>
+        <button class="btn btn-danger" onclick="unloadPlugin()">卸载插件</button>
+        <div style="margin-top: 16px;">
+            <h5>已加载插件</h5>
+            <div class="plugin-list" id="pluginList">暂无插件</div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 20px;">
+    <h3>📖 使用说明</h3>
+    <div style="color: #666; line-height: 1.8;">
+        <p><strong>MQTT:</strong> 连接 MQTT Broker 后，设备可通过主题 <code>iot/{device_name}/data</code> 上报数据</p>
+        <p><strong>TCP:</strong> 设备通过 TCP 连接后，发送 JSON 格式数据: <code>{"type":"register","device_name":"xxx"}</code> 注册设备</p>
+        <p><strong>数据格式:</strong> <code>{"type":"data","value":25.5}</code></p>
+        <p><strong>插件:</strong> 插件目录下创建 Python 文件，继承 Plugin 类即可</p>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+function connectMqtt() {
+    const host = document.getElementById('mqttHost').value;
+    const port = document.getElementById('mqttPort').value;
+    const username = document.getElementById('mqttUsername').value;
+    const password = document.getElementById('mqttPassword').value;
+    
+    fetch('/api/mqtt/connect/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify({ host, port, username, password })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.ok) {
+            document.getElementById('mqttStatus').innerHTML = '<span class="status-badge running">已连接</span>';
+        } else {
+            alert(data.msg);
+        }
+    });
+}
+
+function disconnectMqtt() {
+    document.getElementById('mqttStatus').innerHTML = '<span class="status-badge stopped">未连接</span>';
+}
+
+function startTcp() {
+    const host = document.getElementById('tcpHost').value;
+    const port = document.getElementById('tcpPort').value;
+    
+    fetch('/api/tcp/start/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify({ host, port })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.ok) {
+            document.getElementById('tcpStatus').innerHTML = '<span class="status-badge running">运行中</span>';
+            loadTcpConnections();
+        } else {
+            alert(data.msg);
+        }
+    });
+}
+
+function stopTcp() {
+    document.getElementById('tcpStatus').innerHTML = '<span class="status-badge stopped">未启动</span>';
+}
+
+function loadTcpConnections() {
+    fetch('/api/tcp/connections/')
+    .then(r => r.json())
+    .then(data => {
+        const list = document.getElementById('tcpConnections');
+        if (data.connections && data.connections.length > 0) {
+            list.innerHTML = data.connections.map(c => 
+                '<div class="connection-item">' + c.device_name + ' - ' + c.address + '</div>'
+            ).join('');
+        } else {
+            list.innerHTML = '暂无连接';
+        }
+    });
+}
+
+function loadPlugin() {
+    const name = document.getElementById('pluginName').value;
+    
+    fetch('/api/plugins/load/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify({ name })
+    })
+    .then(r => r.json())
+    .then(data => {
+        alert(data.msg);
+        loadPlugins();
+    });
+}
+
+function unloadPlugin() {
+    const name = document.getElementById('pluginName').value;
+    
+    fetch('/api/plugins/unload/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify({ name })
+    })
+    .then(r => r.json())
+    .then(data => {
+        alert(data.msg);
+        loadPlugins();
+    });
+}
+
+function loadPlugins() {
+    fetch('/api/plugins/')
+    .then(r => r.json())
+    .then(data => {
+        const list = document.getElementById('pluginList');
+        if (data.plugins && data.plugins.length > 0) {
+            list.innerHTML = data.plugins.map(p => 
+                '<div class="plugin-item"><div class="plugin-info"><h4>' + p.name + '</h4><p>' + p.description + '</p></div></div>'
+            ).join('');
+        } else {
+            list.innerHTML = '暂无插件';
+        }
+    });
+}
+
+loadPlugins();
+setInterval(loadTcpConnections, 5000);
+</script>
+{% endblock %}

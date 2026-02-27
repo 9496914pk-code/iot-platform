@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}首页 - 物联网设备管理平台{% endblock %}
+{% block topbar_title %}首页{% endblock %}
+{% block extra_css %}
+<style>
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.stat-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); text-align: center; transition: transform 0.2s, box-shadow 0.2s; }
+.stat-card:hover { transform: translateY(-4px); box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+.stat-card .icon { font-size: 36px; margin-bottom: 8px; }
+.stat-card .value { font-size: 32px; font-weight: bold; color: #1976D2; }
+.stat-card .label { color: #666; margin-top: 8px; }
+.stat-card.devices .value { color: #2196F3; }
+.stat-card.online .value { color: #4CAF50; }
+.stat-card.offline .value { color: #f44336; }
+.stat-card.alerts .value { color: #ff9800; }
+.quick-links { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.quick-links h3 { margin: 0 0 16px 0; color: #333; }
+.link-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.link-item { display: block; padding: 16px; background: #f5f5f5; border-radius: 6px; text-decoration: none; color: #333; text-align: center; transition: all 0.2s; }
+.link-item:hover { background: #e3f2fd; color: #1976D2; transform: scale(1.02); }
+.link-item .icon { font-size: 24px; display: block; margin-bottom: 8px; }
+.recent-section { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-top: 20px; }
+.recent-section h3 { margin: 0 0 16px 0; color: #333; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card devices">
+        <div class="icon">📱</div>
+        <div class="value" id="totalDevices">-</div>
+        <div class="label">设备总数</div>
+    </div>
+    <div class="stat-card online">
+        <div class="icon">✅</div>
+        <div class="value" id="onlineDevices">-</div>
+        <div class="label">在线设备</div>
+    </div>
+    <div class="stat-card offline">
+        <div class="icon">⏹️</div>
+        <div class="value" id="offlineDevices">-</div>
+        <div class="label">离线设备</div>
+    </div>
+    <div class="stat-card alerts">
+        <div class="icon">⚠️</div>
+        <div class="value" id="alertCount">-</div>
+        <div class="label">待处理告警</div>
+    </div>
+</div>
+
+<div class="quick-links">
+    <h3>快捷导航</h3>
+    <div class="link-grid">
+        <a href="{% url 'devices' %}" class="link-item">
+            <span class="icon">📋</span>
+            设备管理
+        </a>
+        <a href="{% url 'alerts_page' %}" class="link-item">
+            <span class="icon">🔔</span>
+            告警记录
+        </a>
+        <a href="{% url 'recognition_page' %}" class="link-item">
+            <span class="icon">🖼️</span>
+            图像识别
+        </a>
+        <a href="{% url 'user_page' %}" class="link-item">
+            <span class="icon">👤</span>
+            用户中心
+        </a>
+    </div>
+</div>
+
+<div class="recent-section">
+    <h3>设备概览</h3>
+    <div id="deviceOverview">加载中...</div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+axios.defaults.headers.common['X-CSRFToken'] = document.querySelector('meta[name="csrf-token"]').content;
+
+let wsHome = null;
+
+function initWebSocket() {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = protocol + '//' + window.location.host + '/ws/devices/';
+    
+    wsHome = new WebSocket(wsUrl);
+    
+    wsHome.onmessage = function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'device_update') {
+                const devices = data.devices || [];
+                const total = devices.length;
+                const online = devices.filter(d => d.status === 'work' || d.status === 'on').length;
+                
+                document.getElementById('totalDevices').textContent = total;
+                document.getElementById('onlineDevices').textContent = online;
+                document.getElementById('offlineDevices').textContent = total - online;
+                
+                renderOverview(devices);
+            }
+        } catch(e) {
+            console.error(e);
+        }
+    };
+}
+
+function loadStats() {
+    axios.get('{% url "update_status" %}').then(res => {
+        const devices = res.data.devices || [];
+        const total = devices.length;
+        const online = devices.filter(d => d.status === 'work' || d.status === 'on').length;
+        const offline = total - online;
+        
+        document.getElementById('totalDevices').textContent = total;
+        document.getElementById('onlineDevices').textContent = online;
+        document.getElementById('offlineDevices').textContent = offline;
+        
+        renderOverview(devices);
+    }).catch(err => console.error(err));
+    
+    axios.get('{% url "alerts" %}').then(res => {
+        const alerts = res.data.data || [];
+        const unread = alerts.filter(a => !a.resolved).length;
+        document.getElementById('alertCount').textContent = unread;
+    }).catch(err => console.error(err));
+}
+
+function renderOverview(devices) {
+    const typeNames = { temp: '温度传感器', humi: '湿度传感器', light: '照明灯' };
+    const typeColors = { temp: '#ff9800', humi: '#4CAF50', light: '#9C27B0' };
+    const types = ['temp', 'humi', 'light'];
+    
+    let html = '<div style="display:flex;gap:16px;flex-wrap:wrap;">';
+    types.forEach(t => {
+        const list = devices.filter(d => d.device_type === t);
+        if (list.length > 0) {
+            html += '<div style="flex:1;min-width:200px;padding:16px;background:#f9f9f9;border-radius:8px;border-left:4px solid ' + typeColors[t] + ';">';
+            html += '<h4 style="margin:0 0 12px 0;color:' + typeColors[t] + ';">' + typeNames[t] + '</h4>';
+            list.slice(0, 3).forEach(d => {
+                const statusColor = (d.status === 'work' || d.status === 'on') ? '#4CAF50' : '#999';
+                const value = t === 'temp' ? d.value + '℃' : t === 'humi' ? d.value + '%' : (d.value == 1 ? '开' : '关');
+                html += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;"><span>' + d.name + '</span><span style="color:' + statusColor + ';">' + value + '</span></div>';
+            });
+            if (list.length > 3) {
+                html += '<div style="color:#999;font-size:12px;padding-top:8px;">还有 ' + (list.length - 3) + ' 个...</div>';
+            }
+            html += '</div>';
+        }
+    });
+    html += '</div>';
+    
+    if (devices.length === 0) {
+        html = '<p style="color:#999;text-align:center;padding:20px;">暂无设备，请先添加设备</p>';
+    }
+    
+    document.getElementById('deviceOverview').innerHTML = html;
+}
+
+initWebSocket();
+loadStats();
+setInterval(loadStats, 30000);
+</script>
+{% endblock %}

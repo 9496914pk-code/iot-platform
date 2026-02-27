@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}图像识别 - 物联网管理平台{% endblock %}
+
+{% block topbar_title %}图像识别{% endblock %}
+
+{% block extra_css %}
+<style>
+.recognition-container { max-width: 1000px; margin: 0 auto; }
+.recognition-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.recognition-grid .card { background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.recognition-grid .card h3 { margin: 0 0 16px 0; color: #333; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.task-types { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.task-type-btn { padding: 8px 16px; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+.task-type-btn:hover { border-color: #1976D2; }
+.task-type-btn.active { background: #1976D2; color: #fff; border-color: #1976D2; }
+.upload-area { border: 2px dashed #ddd; border-radius: 8px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+.upload-area:hover { border-color: #1976D2; background: #f5f9ff; }
+.upload-area.dragover { border-color: #1976D2; background: #e3f2fd; }
+.upload-area input[type="file"] { position: absolute; width: 100%; height: 100%; top: 0; left: 0; opacity: 0; cursor: pointer; }
+.upload-icon { font-size: 48px; margin-bottom: 12px; }
+.upload-text { color: #666; }
+.upload-hint { color: #999; font-size: 12px; margin-top: 8px; }
+.preview-container { margin-top: 16px; display: none; }
+.preview-container.show { display: block; }
+.preview-img { max-width: 100%; max-height: 300px; border-radius: 8px; display: block; margin: 0 auto; }
+.preview-actions { text-align: center; margin-top: 12px; }
+.recognize-btn { padding: 10px 32px; background: #1976D2; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; transition: background 0.2s; }
+.recognize-btn:hover { background: #1565C0; }
+.recognize-btn:disabled { background: #ccc; cursor: not-allowed; }
+.result-list { max-height: 400px; overflow-y: auto; }
+.result-item { padding: 12px; margin-bottom: 8px; background: #f9f9f9; border-radius: 6px; border-left: 3px solid #1976D2; }
+.result-item .name { font-weight: bold; color: #333; }
+.result-item .confidence { color: #666; font-size: 13px; margin-top: 4px; }
+.confidence-bar { height: 6px; background: #e0e0e0; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.confidence-fill { height: 100%; background: linear-gradient(90deg, #4CAF50, #8BC34A); border-radius: 3px; }
+.history-list { max-height: 300px; overflow-y: auto; }
+.history-item { padding: 12px; margin-bottom: 8px; background: #f9f9f9; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+.history-item:hover { background: #f0f0f0; }
+.history-item .type { font-weight: bold; color: #1976D2; }
+.history-item .time { color: #999; font-size: 12px; }
+.history-item .confidence { color: #666; font-size: 13px; }
+.empty-state { text-align: center; padding: 40px; color: #999; }
+.empty-state .icon { font-size: 36px; margin-bottom: 8px; }
+.loading-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 999; align-items: center; justify-content: center; }
+.loading-overlay.show { display: flex; }
+.loading-box { background: #fff; padding: 32px; border-radius: 8px; text-align: center; }
+.spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px; }
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+.full-width-card { grid-column: 1 / -1; }
+.error-msg { color: #f44336; text-align: center; padding: 12px; background: #ffebee; border-radius: 4px; margin-top: 12px; display: none; }
+.error-msg.show { display: block; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="recognition-container">
+    <div class="recognition-grid">
+        <div class="card">
+            <h3>上传图片</h3>
+            <div class="task-types">
+                <button class="task-type-btn active" data-type="object">目标检测</button>
+                <button class="task-type-btn" data-type="ocr">文字识别</button>
+                <button class="task-type-btn" data-type="classify">图像分类</button>
+                <button class="task-type-btn" data-type="face">人脸识别</button>
+            </div>
+            <div class="upload-area" id="uploadArea">
+                <input type="file" id="imageInput" accept="image/*">
+                <div class="upload-icon">🖼️</div>
+                <div class="upload-text">点击或拖拽图片到这里</div>
+                <div class="upload-hint">支持 JPG、PNG 格式</div>
+            </div>
+            <div class="preview-container" id="previewContainer">
+                <img id="previewImage" class="preview-img" src="" alt="预览">
+                <div class="preview-actions">
+                    <button class="recognize-btn" onclick="startRecognition()">开始识别</button>
+                </div>
+            </div>
+            <div class="error-msg" id="errorMsg"></div>
+        </div>
+
+        <div class="card">
+            <h3>识别结果</h3>
+            <div id="resultContent" class="result-list">
+                <div class="empty-state">
+                    <div class="icon">📷</div>
+                    <div>上传图片开始识别</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card full-width-card">
+            <h3>识别历史</h3>
+            <div id="historyList" class="history-list">
+                <div class="empty-state">
+                    <div class="icon">📋</div>
+                    <div>暂无识别记录</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-box">
+        <div class="spinner"></div>
+        <div>正在识别中...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentTaskType = 'object';
+let selectedFile = null;
+let previewDataUrl = null;
+
+document.querySelectorAll('.task-type-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.task-type-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentTaskType = this.dataset.type;
+    });
+});
+
+const uploadArea = document.getElementById('uploadArea');
+const imageInput = document.getElementById('imageInput');
+
+uploadArea.addEventListener('dragover', function(e) {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+
+uploadArea.addEventListener('dragleave', function() {
+    uploadArea.classList.remove('dragover');
+});
+
+uploadArea.addEventListener('drop', function(e) {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        handleFile(files[0]);
+    }
+});
+
+imageInput.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        handleFile(file);
+    }
+});
+
+function handleFile(file) {
+    if (!file.type.startsWith('image/')) {
+        showError('请选择图片文件');
+        return;
+    }
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        previewDataUrl = e.target.result;
+        document.getElementById('previewImage').src = previewDataUrl;
+        document.getElementById('previewContainer').classList.add('show');
+        hideError();
+    };
+    reader.readAsDataURL(file);
+}
+
+function showError(msg) {
+    const errorEl = document.getElementById('errorMsg');
+    errorEl.textContent = msg;
+    errorEl.classList.add('show');
+}
+
+function hideError() {
+    document.getElementById('errorMsg').classList.remove('show');
+}
+
+function startRecognition() {
+    if (!selectedFile) {
+        showError('请先选择图片');
+        return;
+    }
+    
+    hideError();
+    document.getElementById('loadingOverlay').classList.add('show');
+    
+    const formData = new FormData();
+    formData.append('image', selectedFile);
+    formData.append('task_type', currentTaskType);
+    
+    const csrfToken = getCookie('csrftoken');
+    
+    fetch('/api/recognize/upload/', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrfToken
+        },
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById('loadingOverlay').classList.remove('show');
+        if (data.ok) {
+            displayResult(data.data);
+            loadHistory();
+        } else {
+            showError(data.msg || '识别失败，请重试');
+        }
+    })
+    .catch(error => {
+        document.getElementById('loadingOverlay').classList.remove('show');
+        showError('识别失败: ' + error.message);
+    });
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+function displayResult(data) {
+    const result = data.result;
+    let html = '';
+    
+    if (result.objects) {
+        result.objects.forEach(obj => {
+            const percent = (obj.confidence * 100).toFixed(1);
+            html += '<div class="result-item">' +
+                '<div class="name">' + obj.name + '</div>' +
+                '<div class="confidence">置信度: ' + percent + '%</div>' +
+                '<div class="confidence-bar"><div class="confidence-fill" style="width:' + percent + '%"></div></div>' +
+                '</div>';
+        });
+    } else if (result.texts) {
+        result.texts.forEach(text => {
+            const percent = (text.confidence * 100).toFixed(1);
+            html += '<div class="result-item">' +
+                '<div class="name">' + text.content + '</div>' +
+                '<div class="confidence">置信度: ' + percent + '%</div>' +
+                '</div>';
+        });
+    } else if (result.category) {
+        const percent = (result.confidence * 100).toFixed(1);
+        html += '<div class="result-item">' +
+            '<div class="name">分类: ' + result.category + '</div>' +
+            '<div class="confidence">置信度: ' + percent + '%</div>' +
+            '<div class="confidence-bar"><div class="confidence-fill" style="width:' + percent + '%"></div></div>' +
+            (result.tags ? '<div class="confidence">标签: ' + result.tags.join(', ') + '</div>' : '') +
+            '</div>';
+    } else if (result.faces) {
+        result.faces.forEach((face, i) => {
+            html += '<div class="result-item">' +
+                '<div class="name">人脸 ' + (i + 1) + '</div>' +
+                '<div class="confidence">年龄: ' + face.age + ' | 性别: ' + face.gender + ' | 表情: ' + face.emotion + '</div>' +
+                '</div>';
+        });
+    } else {
+        html = '<div class="empty-state"><div>未识别到内容</div></div>';
+    }
+    
+    document.getElementById('resultContent').innerHTML = html;
+}
+
+function loadHistory() {
+    fetch('/api/recognition/history/')
+        .then(response => response.json())
+        .then(data => {
+            const list = document.getElementById('historyList');
+            if (data.data && data.data.length > 0) {
+                list.innerHTML = data.data.map(item => `
+                    <div class="history-item">
+                        <div style="display:flex;justify-content:space-between;">
+                            <span class="type">${item.task_type_text}</span>
+                            <span class="time">${new Date(item.timestamp).toLocaleString()}</span>
+                        </div>
+                        <div class="confidence">置信度: ${(item.confidence * 100).toFixed(1)}%</div>
+                    </div>
+                `).join('');
+            }
+        });
+}
+
+loadHistory();
+</script>
+{% endblock %}

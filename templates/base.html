@@ -1,0 +1,116 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}物联网设备管理平台{% endblock %}</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Microsoft YaHei", Arial, sans-serif; margin: 0; background: #f5f5f5; }
+        
+        .layout { display: flex; height: 100vh; }
+        
+        .sidebar { width: 220px; background: #263238; color: #fff; display: flex; flex-direction: column; }
+        .sidebar .logo { height: 56px; display: flex; align-items: center; padding: 0 16px; font-size: 18px; font-weight: bold; background: #1E2930; }
+        .sidebar nav { flex: 1; padding-top: 8px; }
+        .sidebar .nav-item { display: block; padding: 10px 20px; color: #CFD8DC; text-decoration: none; font-size: 14px; cursor: pointer; }
+        .sidebar .nav-item.active, .sidebar .nav-item:hover { background: #37474F; color: #fff; }
+        
+        .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .topbar { height: 56px; background: #1976D2; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+        .topbar-title { font-size: 18px; }
+        .topbar-user { font-size: 14px; }
+        .topbar-user form { display: inline; }
+        .topbar-user .btn-link { background: none; border: none; color: #BBDEFB; cursor: pointer; padding: 0 0 0 8px; font-size: inherit; text-decoration: underline; }
+        .page-content { flex: 1; padding: 16px; overflow-y: auto; }
+        
+        .mobile-menu-btn { display: none; padding: 8px; background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; }
+        
+        @media (max-width: 768px) {
+            .layout { flex-direction: column; }
+            .sidebar { 
+                width: 100%; 
+                height: auto; 
+                position: fixed;
+                top: 56px;
+                left: -100%;
+                z-index: 100;
+                transition: left 0.3s;
+            }
+            .sidebar.show { left: 0; }
+            .sidebar nav { display: flex; flex-wrap: wrap; padding: 8px; }
+            .sidebar .nav-item { flex: 1; min-width: 80px; text-align: center; padding: 12px 8px; font-size: 13px; }
+            .mobile-menu-btn { display: block; }
+            .page-content { padding: 12px 8px; }
+            
+            .card, .content-card, .detail-card, .info-card, .quick-links, .recent-section, .type-card { 
+                padding: 12px !important; 
+                margin-bottom: 12px !important; 
+            }
+            
+            .stats-grid, .device-grid, .recognition-grid, .detail-grid { 
+                grid-template-columns: 1fr !important; 
+            }
+            
+            .toolbar { flex-direction: column; align-items: stretch; }
+            .toolbar input, .toolbar select { width: 100% !important; margin-bottom: 8px; }
+            .toolbar button { width: 100%; }
+            
+            table { font-size: 12px; }
+            th, td { padding: 6px 4px !important; }
+            
+            .user-header { padding: 20px 12px !important; }
+            .avatar-img, .avatar-placeholder { width: 60px !important; height: 60px !important; font-size: 28px !important; }
+            
+            h2, h3 { font-size: 16px !important; }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="layout">
+    <aside class="sidebar" id="sidebar">
+        <div class="logo">MicroIoT Studio</div>
+        <nav>
+            <a class="nav-item {% if active_nav == 'home' %}active{% endif %}" href="{% url 'home' %}">首页</a>
+            <a class="nav-item {% if active_nav == 'devices' %}active{% endif %}" href="{% url 'devices' %}">设备</a>
+            <a class="nav-item {% if active_nav == 'alerts' %}active{% endif %}" href="{% url 'alerts_page' %}">告警</a>
+            <a class="nav-item {% if active_nav == 'device_types' %}active{% endif %}" href="{% url 'device_types' %}">设备类型</a>
+            <a class="nav-item {% if active_nav == 'recognition' %}active{% endif %}" href="{% url 'recognition_page' %}">图像识别</a>
+            <a class="nav-item {% if active_nav == 'gateway' %}active{% endif %}" href="{% url 'gateway_page' %}">设备接入</a>
+            <a class="nav-item {% if active_nav == 'user' %}active{% endif %}" href="{% url 'user_page' %}">用户</a>
+        </nav>
+    </aside>
+    <div class="main">
+        <header class="topbar">
+            <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+            <div class="topbar-title">{% block topbar_title %}设备管理{% endblock %}</div>
+            <div class="topbar-user">
+                {{ request.user.username }}
+                <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="btn-link">退出</button></form>
+            </div>
+        </header>
+        <div class="page-content">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+<script>
+function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('show');
+}
+document.addEventListener('click', function(e) {
+    var sidebar = document.getElementById('sidebar');
+    var btn = document.querySelector('.mobile-menu-btn');
+    if (window.innerWidth <= 768 && !sidebar.contains(e.target) && !btn.contains(e.target)) {
+        sidebar.classList.remove('show');
+    }
+});
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

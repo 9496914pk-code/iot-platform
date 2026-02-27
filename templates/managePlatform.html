@@ -1,0 +1,722 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>物联网设备管理平台</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: "Microsoft YaHei", Arial, sans-serif;
+            margin: 0;
+            background: #f5f5f5;
+        }
+
+        /* 布局 */
+        .layout {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 220px;
+            background: #263238;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar .logo {
+            height: 56px;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            font-size: 18px;
+            font-weight: bold;
+            background: #1E2930;
+        }
+
+        .sidebar nav {
+            flex: 1;
+            padding-top: 8px;
+        }
+
+        .sidebar .nav-item {
+            display: block;
+            padding: 10px 20px;
+            color: #CFD8DC;
+            text-decoration: none;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .sidebar .nav-item.active,
+        .sidebar .nav-item:hover {
+            background: #37474F;
+            color: #fff;
+        }
+
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            height: 56px;
+            background: #1976D2;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.3);
+        }
+
+        .topbar-title {
+            font-size: 18px;
+        }
+
+        .topbar-user {
+            font-size: 14px;
+        }
+
+        .topbar-user form {
+            display: inline;
+        }
+
+        .topbar-user .btn-link {
+            background: none;
+            border: none;
+            color: #BBDEFB;
+            cursor: pointer;
+            padding: 0 0 0 8px;
+            font-size: inherit;
+            text-decoration: underline;
+        }
+
+        .page-content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        /* 顶部类型切换与内容卡片 */
+        .sensor-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .sensor-tabs button {
+            padding: 8px 16px;
+            border: 1px solid #ddd;
+            background: #fff;
+            border-radius: 16px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .sensor-tabs button.active { background: #2196F3; color: #fff; border-color: #2196F3; }
+        .sensor-tabs button.temp.active { background: #ff9800; border-color: #ff9800; }
+        .sensor-tabs button.humi.active { background: #4CAF50; border-color: #4CAF50; }
+        .sensor-tabs button.light.active { background: #9C27B0; border-color: #9C27B0; }
+
+        .content-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 16px 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.08);
+            margin-bottom: 16px;
+        }
+
+        .toolbar {
+            margin-bottom: 12px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .toolbar input {
+            padding: 6px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 180px;
+        }
+
+        #searchKeyword { width: 220px; }
+
+        .toolbar button {
+            padding: 6px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .toolbar .btn-add {
+            background: #4CAF50;
+            color: #fff;
+        }
+
+        .toolbar .btn-add:hover {
+            background: #388E3C;
+        }
+
+        .sensor-guide {
+            margin-top: 8px;
+            padding: 12px;
+            background: #f9f9f9;
+            border-radius: 6px;
+            border: 1px solid #eee;
+        }
+
+        .sensor-guide summary {
+            cursor: pointer;
+            color: #1976D2;
+            font-weight: bold;
+        }
+
+        .sensor-guide ul {
+            margin: 8px 0 0 0;
+            padding-left: 20px;
+            color: #555;
+            line-height: 1.6;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: center;
+        }
+
+        th { background: #f5f5f5; }
+
+        tr.selected { background: #e3f2fd; }
+        tr:hover { background: #fafafa; }
+
+        .status-work, .status-on { color: #4CAF50; font-weight: bold; }
+        .status-stop, .status-off { color: #f44336; font-weight: bold; }
+
+        .btn-edit {
+            padding: 4px 10px;
+            background: #2196F3;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 4px;
+        }
+
+        .btn-delete {
+            padding: 4px 10px;
+            background: #f44336;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn-edit:hover, .btn-delete:hover { opacity: .9; }
+
+        .error-msg { color: #d32f2f; font-size: 13px; margin-top: 4px; }
+
+        .history-section, .alert-section { margin-top: 12px; }
+        .alert-row { border-bottom: 1px solid #eee; padding: 6px 0; }
+
+        .selected-info { margin-bottom: 12px; }
+        .selected-info p { margin: 4px 0; }
+        .selected-info .hint { color: #888; font-size: 13px; }
+
+        .history-toolbar { margin: 12px 0; }
+        .history-toolbar button { margin-right: 8px; }
+
+        .history-table-wrap { margin-top: 16px; }
+        .history-table-wrap h4 { margin-bottom: 8px; }
+        #historyTable { max-height: 200px; overflow-y: auto; }
+
+        /* 弹窗 */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,.5);
+        }
+
+        .modal.show { display: flex; align-items: center; justify-content: center; }
+
+        .modal-content {
+            background: #fff;
+            padding: 24px;
+            border-radius: 8px;
+            width: 400px;
+            max-width: 90%;
+        }
+
+        .modal-content h3 { margin: 0 0 16px 0; }
+
+        .modal-content .form-group { margin-bottom: 16px; }
+
+        .modal-content label { display: block; margin-bottom: 4px; color: #555; }
+
+        .modal-content input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .modal-content .status-btns {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .modal-content .status-btns button {
+            padding: 10px 20px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            background: #fff;
+        }
+
+        .modal-content .status-btns button.active-work { background: #4CAF50; color: #fff; border-color: #4CAF50; }
+        .modal-content .status-btns button.active-stop { background: #f44336; color: #fff; border-color: #f44336; }
+        .modal-content .status-btns button.active-on { background: #4CAF50; color: #fff; border-color: #4CAF50; }
+        .modal-content .status-btns button.active-off { background: #9e9e9e; color: #fff; border-color: #9e9e9e; }
+
+        .modal-content .actions {
+            margin-top: 20px;
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+
+        .modal-content .actions button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .modal-content .actions .btn-save { background: #2196F3; color: #fff; }
+        .modal-content .actions .btn-cancel { background: #9e9e9e; color: #fff; }
+    </style>
+</head>
+<body>
+<div class="layout">
+    <!-- 左侧导航 -->
+    <aside class="sidebar">
+        <div class="logo">MicroIoT Studio</div>
+        <nav>
+            <a class="nav-item" data-target="home" href="javascript:void(0)">首页</a>
+            <a class="nav-item active" data-target="device" href="javascript:void(0)">设备</a>
+            <a class="nav-item" data-target="alert" href="javascript:void(0)">告警</a>
+            <a class="nav-item" data-target="device-type" href="javascript:void(0)">设备类型</a>
+            <a class="nav-item" data-target="user" href="javascript:void(0)">用户</a>
+        </nav>
+    </aside>
+
+    <!-- 右侧主区域 -->
+    <div class="main">
+        <header class="topbar">
+            <div class="topbar-title">设备管理</div>
+            <div class="topbar-user">
+                当前用户：{{ request.user.username }}
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-link">退出</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="page-content" id="home">
+            <!-- 传感器类型切换 -->
+            <div class="sensor-tabs" id="device-type">
+                <button type="button" class="temp" data-type="temp">温度传感器</button>
+                <button type="button" class="humi" data-type="humi">湿度传感器</button>
+                <button type="button" class="light" data-type="light">照明灯</button>
+            </div>
+
+            <!-- 设备列表区域 -->
+            <div class="content-card" id="device">
+                <div class="toolbar">
+                    <input type="text" id="searchKeyword" placeholder="搜索设备（名称、ID、状态等）" oninput="applySearch()">
+                    <input type="text" id="newDeviceName" placeholder="输入设备名称">
+                    <button class="btn-add" onclick="addDevice()">添加设备</button>
+                    <span class="error-msg" id="addError"></span>
+                </div>
+                <details class="sensor-guide">
+                    <summary>传感器接入指南</summary>
+                    <ul>
+                        <li><strong>识别类型：</strong>首先搞清楚您手上的是什么类型的传感器。</li>
+                        <li><strong>硬件连接：</strong>根据传感器类型和您的设备（如PLC、单片机、温控表），查找对应的接线图和数据手册，正确连接电路。</li>
+                        <li><strong>软件处理：</strong>编写程序读取信号（对于模拟量需要进行AD转换和算法换算），或直接解析数字接口返回的温度值。</li>
+                    </ul>
+                </details>
+
+                <table id="deviceTable">
+                    <thead id="tableHead"></thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+
+            <!-- 历史数据 -->
+            <div class="content-card history-section">
+                <h3>选中设备与历史数据</h3>
+                <div class="selected-info">
+                    <p><strong>选中设备ID：</strong><span id="currentDeviceId">-</span></p>
+                    <p><strong>选中设备名称：</strong><span id="currentDeviceName">-</span></p>
+                    <p><strong>选中设备类型：</strong><span id="currentDeviceTypeLabel">-</span></p>
+                    <p class="hint" id="selectHint">点击上方表格中的设备行以查看其历史数据</p>
+                </div>
+                <div class="history-toolbar">
+                    <button onclick="loadHistory('1h')">最近 1 小时</button>
+                    <button onclick="loadHistory('24h')">最近 24 小时</button>
+                    <span id="historyRangeLabel"></span>
+                </div>
+                <div id="historyChart" style="width: 100%; height: 300px;"></div>
+                <div class="history-table-wrap" id="historyTableWrap">
+                    <h4>历史数据明细</h4>
+                    <table id="historyTable">
+                        <thead><tr><th>时间</th><th>数值</th></tr></thead>
+                        <tbody id="historyTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 告警列表 -->
+            <div class="content-card alert-section" id="alert">
+                <h3>告警列表</h3>
+                <button onclick="loadAlerts()">刷新告警</button>
+                <div id="alertList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div id="editModal" class="modal">
+    <div class="modal-content">
+        <h3>编辑设备</h3>
+        <div class="form-group">
+            <label>设备名称</label>
+            <input type="text" id="editName" placeholder="输入名称">
+            <span class="error-msg" id="editError"></span>
+        </div>
+        <div class="form-group" id="editStatusGroup">
+            <label>工作状态</label>
+            <div class="status-btns" id="editStatusBtns"></div>
+        </div>
+        <div class="actions">
+            <button class="btn-cancel" onclick="closeEditModal()">取消</button>
+            <button class="btn-save" onclick="saveEdit()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const getToken = () => document.querySelector('meta[name="csrf-token"]').content;
+axios.defaults.headers.common['X-CSRFToken'] = getToken();
+axios.defaults.headers.common['Content-Type'] = 'application/json';
+
+let currentSensorType = 'temp';  // temp | humi | light
+let currentDeviceId = null;
+let currentDeviceType = null;
+let currentDeviceName = null;
+let editingDeviceId = null;
+let cachedDeviceRows = [];
+
+const TYPE_NAMES = { temp: '温度传感器', humi: '湿度传感器', light: '照明灯' };
+
+const HEADERS = {
+    temp: [['ID', '名称', '状态', '当前温度(℃)', '操作']],
+    humi: [['ID', '名称', '状态', '当前湿度(%)', '操作']],
+    light: [['ID', '名称', '状态', '当前值', '操作']]
+};
+
+function setSensorType(type) {
+    currentSensorType = type;
+    document.querySelectorAll('.sensor-tabs button').forEach(b => {
+        b.classList.remove('active');
+        if (b.dataset.type === type) b.classList.add('active');
+    });
+    document.getElementById('addError').textContent = '';
+    document.getElementById('newDeviceName').value = '';
+    document.getElementById('searchKeyword').value = '';
+    currentDeviceId = null;
+    currentDeviceType = null;
+    currentDeviceName = null;
+    document.getElementById('currentDeviceId').textContent = '-';
+    document.getElementById('currentDeviceName').textContent = '-';
+    document.getElementById('currentDeviceTypeLabel').textContent = '-';
+    document.getElementById('selectHint').style.display = 'block';
+    refreshStatus();
+}
+
+document.querySelectorAll('.sensor-tabs button').forEach(b => {
+    b.onclick = () => setSensorType(b.dataset.type);
+});
+
+// 左侧导航点击切换
+document.querySelectorAll('.sidebar .nav-item').forEach(item => {
+    item.onclick = function() {
+        document.querySelectorAll('.sidebar .nav-item').forEach(n => n.classList.remove('active'));
+        this.classList.add('active');
+        const target = this.dataset.target;
+        const el = target === 'home' ? document.getElementById('home') :
+                   target === 'device' ? document.getElementById('device') :
+                   target === 'device-type' ? document.getElementById('device-type') :
+                   target === 'alert' ? document.getElementById('alert') :
+                   document.getElementById('home');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+});
+
+function refreshStatus() {
+    const url = '/api/update_status/?simulate_type=' + currentSensorType;
+    axios.get(url).then(res => {
+        const data = res.data;
+        cachedDeviceRows = data[currentSensorType === 'temp' ? 'temps' : currentSensorType === 'humi' ? 'humis' : 'lights'];
+        applySearch();
+    }).catch(err => console.error(err));
+}
+
+function applySearch() {
+    const kw = (document.getElementById('searchKeyword').value || '').trim().toLowerCase();
+    let rows = cachedDeviceRows;
+    if (kw) {
+        const statusZh = x => x.status === 'work' ? '工作' : x.status === 'stop' ? '停止' : x.status === 'on' ? '开' : '关';
+        rows = cachedDeviceRows.filter(item => {
+            const searchText =
+                String(item.id) +
+                (item.name || '') +
+                item.status +
+                statusZh(item) +
+                String(item.value) +
+                TYPE_NAMES[currentSensorType];
+            return searchText.toLowerCase().includes(kw);
+        });
+    }
+    renderTable(rows);
+}
+
+function renderTable(rows) {
+    const thead = document.getElementById('tableHead');
+    const tbody = document.getElementById('tableBody');
+    thead.innerHTML = '<tr>' + HEADERS[currentSensorType][0].map(h => '<th>' + h + '</th>').join('') + '</tr>';
+    tbody.innerHTML = '';
+    rows.forEach(item => {
+        const tr = document.createElement('tr');
+        const statusCls = (item.status === 'work' || item.status === 'on') ? 'status-work' : 'status-stop';
+        tr.innerHTML = `
+            <td>${item.id}</td>
+            <td>${item.name}</td>
+            <td class="${statusCls}">${item.status === 'work' ? '工作中' : item.status === 'stop' ? '已停止' : item.status === 'on' ? '开' : '关'}</td>
+            <td>${item.value}</td>
+            <td>
+                <button class="btn-edit" onclick="event.stopPropagation(); openEditModal(${item.id}, '${item.name}', '${item.status}')">编辑</button>
+                <button class="btn-delete" onclick="event.stopPropagation(); deleteDevice(${item.id})">删除</button>
+            </td>
+        `;
+        tr.onclick = () => selectDevice(item.id, currentSensorType, item.name, tr);
+        tbody.appendChild(tr);
+    });
+}
+
+function selectDevice(id, type, name, rowEl) {
+    currentDeviceId = id;
+    currentDeviceType = type;
+    currentDeviceName = name;
+    document.getElementById('currentDeviceId').textContent = id;
+    document.getElementById('currentDeviceName').textContent = name || '-';
+    document.getElementById('currentDeviceTypeLabel').textContent = TYPE_NAMES[type] || type;
+    document.getElementById('selectHint').style.display = 'none';
+    document.querySelectorAll('#tableBody tr').forEach(tr => tr.classList.remove('selected'));
+    if (rowEl) rowEl.classList.add('selected');
+    loadHistory('1h');
+    loadAlerts();
+}
+
+function addDevice() {
+    const name = document.getElementById('newDeviceName').value.trim();
+    const errEl = document.getElementById('addError');
+    errEl.textContent = '';
+    if (!name) {
+        errEl.textContent = '请输入设备名称';
+        return;
+    }
+    if (!currentSensorType) {
+        errEl.textContent = '请先选择显示的传感器种类';
+        return;
+    }
+    axios.post('/api/add/', JSON.stringify({ type: currentSensorType, name }))
+        .then(res => {
+            if (res.data.ok) {
+                errEl.textContent = '添加成功';
+                document.getElementById('newDeviceName').value = '';
+                refreshStatus();
+            } else {
+                errEl.textContent = res.data.msg || '添加失败';
+            }
+        })
+        .catch(err => {
+            errEl.textContent = err.response?.data?.msg || '添加失败';
+        });
+}
+
+function deleteDevice(id) {
+    if (!confirm('确定要删除该设备吗？')) return;
+    axios.post('/api/delete/', JSON.stringify({ type: currentSensorType, id }))
+        .then(res => {
+            if (res.data.ok) {
+                refreshStatus();
+                if (currentDeviceId === id) {
+                    currentDeviceId = null;
+                    currentDeviceType = null;
+                    document.getElementById('currentDeviceId').textContent = '-';
+                    document.getElementById('currentDeviceName').textContent = '-';
+                    document.getElementById('currentDeviceTypeLabel').textContent = '-';
+                    document.getElementById('selectHint').style.display = 'block';
+                    document.getElementById('historyTableBody').innerHTML = '';
+                }
+            }
+        })
+        .catch(err => alert(err.response?.data?.msg || '删除失败'));
+}
+
+function openEditModal(id, name, status) {
+    editingDeviceId = id;
+    document.getElementById('editName').value = name;
+    document.getElementById('editError').textContent = '';
+    const btns = document.getElementById('editStatusBtns');
+    btns.innerHTML = '';
+    if (currentSensorType === 'light') {
+        btns.innerHTML = `
+            <button type="button" data-status="on" class="${status === 'on' ? 'active-on' : ''}">开</button>
+            <button type="button" data-status="off" class="${status === 'off' ? 'active-off' : ''}">关</button>
+        `;
+    } else {
+        btns.innerHTML = `
+            <button type="button" data-status="work" class="${status === 'work' ? 'active-work' : ''}">工作中</button>
+            <button type="button" data-status="stop" class="${status === 'stop' ? 'active-stop' : ''}">已停止</button>
+        `;
+    }
+    btns.querySelectorAll('button').forEach(b => {
+        b.onclick = () => {
+            btns.querySelectorAll('button').forEach(x => x.className = '');
+            b.className =
+                b.dataset.status === 'work' ? 'active-work' :
+                b.dataset.status === 'stop' ? 'active-stop' :
+                b.dataset.status === 'on' ? 'active-on' : 'active-off';
+        };
+    });
+    document.getElementById('editModal').classList.add('show');
+}
+
+function closeEditModal() {
+    document.getElementById('editModal').classList.remove('show');
+}
+
+function saveEdit() {
+    const name = document.getElementById('editName').value.trim();
+    const errEl = document.getElementById('editError');
+    errEl.textContent = '';
+    const btns = document.getElementById('editStatusBtns');
+    const activeBtn = btns.querySelector('button[class*="active-"]');
+    const status = activeBtn ? activeBtn.dataset.status : (currentSensorType === 'light' ? 'off' : 'stop');
+    axios.post('/api/update/', JSON.stringify({
+        type: currentSensorType,
+        id: editingDeviceId,
+        name: name || undefined,
+        status
+    }))
+        .then(res => {
+            if (res.data.ok) {
+                closeEditModal();
+                refreshStatus();
+            } else {
+                errEl.textContent = res.data.msg || '保存失败';
+            }
+        })
+        .catch(err => {
+            errEl.textContent = err.response?.data?.msg || '保存失败';
+        });
+}
+
+function loadHistory(range) {
+    if (!currentDeviceId || !currentDeviceType) return;
+    document.getElementById('historyRangeLabel').textContent =
+        '（' + (range === '1h' ? '最近 1 小时' : '最近 24 小时') + '）';
+    const path = currentDeviceType === 'temp' ? 'temp_history'
+               : currentDeviceType === 'humi' ? 'humi_history'
+               : 'light_history';
+    axios.get(`/api/${path}/${currentDeviceId}/?range=${range}`)
+        .then(res => {
+            const arr = res.data.data || [];
+            const times = arr.map(d => d.timestamp);
+            const values = arr.map(d => d.value);
+            const chartDom = document.getElementById('historyChart');
+            const myChart = echarts.init(chartDom);
+            const yName = currentDeviceType === 'temp' ? '温度(℃)'
+                         : currentDeviceType === 'humi' ? '湿度(%)'
+                         : '开关状态';
+            myChart.setOption({
+                title: {
+                    text: (currentDeviceName ? currentDeviceName + ' - ' : '') +
+                          TYPE_NAMES[currentDeviceType] + ' 历史数据'
+                },
+                tooltip: { trigger: 'axis' },
+                xAxis: { type: 'category', data: times },
+                yAxis: { type: 'value', name: yName },
+                series: [{
+                    data: values,
+                    type: 'line',
+                    smooth: currentDeviceType !== 'light',
+                    step: currentDeviceType === 'light' ? 'end' : false
+                }]
+            });
+            const tbody = document.getElementById('historyTableBody');
+            tbody.innerHTML = arr.map(
+                d => '<tr><td>' + d.timestamp + '</td><td>' + d.value + '</td></tr>'
+            ).join('');
+        })
+        .catch(err => console.error(err));
+}
+
+function loadAlerts() {
+    let url = '/api/alerts/';
+    if (currentDeviceType) url += '?device_type=' + currentDeviceType;
+    axios.get(url).then(res => {
+        const arr = res.data.data || [];
+        document.getElementById('alertList').innerHTML = arr.length ? arr.map(a => `
+            <div class="alert-row">
+                [${a.timestamp}] [${a.device_type}] ${a.device_name} 值: ${a.value}
+                <span style="color:red">${a.message}</span>
+            </div>
+        `).join('') : '<p>暂无告警</p>';
+    }).catch(err => console.error(err));
+}
+
+// 初始化
+setSensorType('temp');
+setInterval(refreshStatus, 5000);
+loadAlerts();
+</script>
+</body>
+</html>
